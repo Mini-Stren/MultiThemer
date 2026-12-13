@@ -24,24 +24,57 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import com.ministren.multithemer.databinding.MultithemerListFragmentBinding
 
 /**
+ * Fragment presenting all themes returned by [MultiThemer.getThemesList]
+ * as a list the user can pick a theme from.
+ *
+ * Requires [MultiThemer] to be initialized, otherwise it throws
+ * [IllegalStateException] when the list is created.
+ *
  * Created by Mini-Stren on 28.08.2017.
  */
 public class MultiThemerListFragment : Fragment() {
+
+    private var fragmentBinding: MultithemerListFragmentBinding? = null
+
+    private var themesAdapter: ListFragmentAdapter? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?,
-    ): View? {
-        val view = inflater.inflate(R.layout.multithemer_list_fragment, container, false)
-        if (view is RecyclerView) {
-            view.layoutManager = LinearLayoutManager(view.context)
-            view.adapter = ListFragmentAdapter()
-        }
-        return view
+    ): View {
+        val binding = MultithemerListFragmentBinding.inflate(inflater, container, false)
+        fragmentBinding = binding
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        val binding = checkNotNull(fragmentBinding) { "onViewCreated called without a binding" }
+        val adapter = ListFragmentAdapter()
+        themesAdapter = adapter
+
+        // The item count never changes, so the list does not have to re-measure
+        // its children on every update.
+        binding.root.setHasFixedSize(true)
+        binding.root.adapter = adapter
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // A theme may have changed while this fragment was stopped, and the host
+        // activity is not required to recreate itself.
+        themesAdapter?.refreshSelection()
+    }
+
+    override fun onDestroyView() {
+        fragmentBinding?.root?.adapter = null
+        fragmentBinding = null
+        themesAdapter = null
+        super.onDestroyView()
     }
 }
