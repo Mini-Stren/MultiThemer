@@ -61,12 +61,15 @@ kotlin {
 }
 
 dependencies {
+    // Public API types need `api`, consumers cannot compile against
+    // MultiThemeActivity, ListFragmentAdapter or ColorTheme otherwise.
+    api(libs.androidx.appcompat)
+    api(libs.androidx.recyclerview)
+    api(libs.androidx.cardview)
+    api(libs.material)
+
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.preference.ktx)
-    implementation(libs.androidx.cardview)
-    implementation(libs.androidx.recyclerview)
-    implementation(libs.material)
 }
 
 private val buildProperties: Properties =
