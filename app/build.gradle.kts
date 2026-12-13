@@ -1,22 +1,21 @@
 import com.android.build.gradle.internal.cxx.configure.gradleLocalProperties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.konan.properties.loadProperties
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
 }
 
 android {
     namespace = "com.ministren.demoapp.multithemer"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.ministren.demoapp.multithemer"
-        minSdk = 21
-        targetSdk = 36
+        minSdk = 23
+        targetSdk = 37
 
-        val buildProperties = loadProperties("build.properties")
+        val buildProperties = loadBuildProperties()
         versionCode = buildProperties.getProperty("VERSION_CODE").toInt()
         versionName = buildProperties.getProperty("VERSION_NAME")
     }
@@ -36,12 +35,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            optimization {
+                enable = true
+            }
             signingConfig = signingConfigs.getByName("release")
         }
     }
@@ -79,6 +75,11 @@ dependencies {
     implementation(libs.material)
     implementation(libs.androidbroadcast.vbpd)
 }
+
+private fun loadBuildProperties(): Properties =
+    Properties().apply {
+        rootProject.file("build.properties").inputStream().use { load(it) }
+    }
 
 private fun getValueFromEnvOrLocalProperties(
     envKeyName: String,

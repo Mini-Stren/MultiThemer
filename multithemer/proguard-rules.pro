@@ -1,30 +1,28 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
+# Build-time keep rules for the MultiThemer library.
 #
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# These rules apply only while this module is minified to produce the AAR.
+# They keep the library's public API from being removed so that consumers can still reference it.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
--keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
--renamesourcefileattribute SourceFile
-
--keep @interface kotlin.Metadata { *; }
--keepattributes RuntimeVisibleAnnotations
-
--keep public class com.ministren.multithemer.** {
+-keep public class com.ministren.multithemer.MultiThemer {
     public *;
-    protected *;
-    public static *;
+}
+
+-keep public class com.ministren.multithemer.ColorTheme {
+    public *;
+}
+
+-keep public class com.ministren.multithemer.MultiThemeActivity {
+    public *;
+}
+
+-keep public class com.ministren.multithemer.MultiThemerListFragment {
+    public *;
+}
+
+-keep public enum com.ministren.multithemer.MultiThemer$THEME {
+    public *;
+}
+
+-keep public class com.ministren.multithemer.MultiThemer$Builder {
+    public *;
 }

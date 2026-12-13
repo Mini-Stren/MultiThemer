@@ -1,10 +1,9 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.konan.properties.loadProperties
 import org.jreleaser.model.Active
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.jreleaser)
     id("maven-publish")
     id("signing")
@@ -16,10 +15,10 @@ kotlin {
 
 android {
     namespace = "com.ministren.multithemer"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
-        minSdk = 21
+        minSdk = 23
     }
 
     androidResources.enable = true
@@ -30,6 +29,10 @@ android {
 
     buildTypes {
         release {
+            // The optimization {} DSL only covers application build types, so the library
+            // build keeps using the legacy switch. Build-time keep rules stay in
+            // proguard-rules.pro: in a library module the keepRules source set is
+            // packaged as consumer rules, which must not carry build-only keeps.
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -80,7 +83,10 @@ dependencies {
     implementation(libs.material)
 }
 
-private val buildProperties = loadProperties("build.properties")
+private val buildProperties: Properties =
+    Properties().apply {
+        rootProject.file("build.properties").inputStream().use { load(it) }
+    }
 version = buildProperties.getProperty("VERSION_NAME")
 description = buildProperties.getProperty("POM_DESCRIPTION")
 
