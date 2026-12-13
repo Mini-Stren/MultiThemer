@@ -44,7 +44,7 @@ Kotlin DSL:
 
 ```kotlin
 dependencies {
-    implementation("io.github.mini-stren:multithemer:1.6.0")
+    implementation("io.github.mini-stren:multithemer:1.7.0")
 }
 ```
 
@@ -52,7 +52,7 @@ Groovy DSL:
 
 ```gradle
 dependencies {
-    implementation 'io.github.mini-stren:multithemer:1.6.0'
+    implementation 'io.github.mini-stren:multithemer:1.7.0'
 }
 ```
 
@@ -62,7 +62,7 @@ dependencies {
 <dependency>
   <groupId>io.github.mini-stren</groupId>
   <artifactId>multithemer</artifactId>
-  <version>1.6.0</version>
+  <version>1.7.0</version>
   <type>aar</type>
 </dependency>
 ```
