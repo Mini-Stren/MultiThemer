@@ -38,6 +38,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+
+    testOptions {
+        // Robolectric needs the merged resources to resolve the predefined theme styles.
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 java {
@@ -70,6 +75,10 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.preference.ktx)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }
 
 private val buildProperties: Properties =
