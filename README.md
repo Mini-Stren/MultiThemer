@@ -196,7 +196,7 @@ Consumer keep rules, should the library ever need any, are published through
 # License
 
 ```
-Copyright 2017-2025 Mini-Stren
+Copyright 2017-2026 Mini-Stren
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
