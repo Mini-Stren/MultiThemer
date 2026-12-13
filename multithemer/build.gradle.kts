@@ -1,10 +1,9 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.konan.properties.loadProperties
 import org.jreleaser.model.Active
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.jreleaser)
     id("maven-publish")
     id("signing")
@@ -16,26 +15,16 @@ kotlin {
 
 android {
     namespace = "com.ministren.multithemer"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
-        minSdk = 21
+        minSdk = 23
     }
 
     androidResources.enable = true
     buildFeatures {
         buildConfig = true
         viewBinding = true
-    }
-
-    buildTypes {
-        release {
-            isMinifyEnabled = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
-        }
     }
 
     publishing {
@@ -48,6 +37,11 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+    }
+
+    testOptions {
+        // Robolectric needs the merged resources to resolve the predefined theme styles.
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -72,15 +66,25 @@ kotlin {
 }
 
 dependencies {
+    // Public API types need `api`, consumers cannot compile against
+    // MultiThemeActivity, ListFragmentAdapter or ColorTheme otherwise.
+    api(libs.androidx.appcompat)
+    api(libs.androidx.recyclerview)
+    api(libs.androidx.cardview)
+    api(libs.material)
+
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.preference.ktx)
-    implementation(libs.androidx.cardview)
-    implementation(libs.androidx.recyclerview)
-    implementation(libs.material)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }
 
-private val buildProperties = loadProperties("build.properties")
+private val buildProperties: Properties =
+    Properties().apply {
+        rootProject.file("build.properties").inputStream().use { load(it) }
+    }
 version = buildProperties.getProperty("VERSION_NAME")
 description = buildProperties.getProperty("POM_DESCRIPTION")
 

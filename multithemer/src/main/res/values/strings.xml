@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Accessibility state of a theme card, announced by screen readers. -->
+    <string name="multithemer_theme_active">Selected</string>
+    <string name="multithemer_theme_inactive">Not selected</string>
+
+</resources>

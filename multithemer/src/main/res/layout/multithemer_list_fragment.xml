@@ -6,7 +6,9 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:clipToPadding="false"
-    android:paddingHorizontal="@dimen/multithemer_recycler_view_horizontal_padding"
-    android:paddingVertical="@dimen/multithemer_recycler_view_vertical_padding"
+    android:paddingStart="@dimen/multithemer_recycler_view_horizontal_padding"
+    android:paddingTop="@dimen/multithemer_recycler_view_vertical_padding"
+    android:paddingEnd="@dimen/multithemer_recycler_view_horizontal_padding"
+    android:paddingBottom="@dimen/multithemer_recycler_view_vertical_padding"
     app:layoutManager="LinearLayoutManager"
     tools:listitem="@layout/multithemer_list_item" />

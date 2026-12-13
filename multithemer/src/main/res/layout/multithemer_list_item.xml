@@ -14,11 +14,13 @@
     app:contentPaddingLeft="@dimen/multithemer_theme_card_padding"
     app:contentPaddingRight="@dimen/multithemer_theme_card_padding">
 
+    <!-- Purely decorative: the selected state is exposed through the card semantics. -->
     <ImageView
         android:id="@+id/multithemer_theme_card_check_circle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center_vertical"
+        android:importantForAccessibility="no"
         app:srcCompat="@drawable/multithemer_check_circle" />
 
     <TextView
@@ -26,7 +28,6 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:textColor="@android:color/white"
         android:textSize="@dimen/multithemer_theme_card_text_size"
         tools:text="Theme name" />
 
