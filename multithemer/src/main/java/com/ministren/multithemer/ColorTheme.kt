@@ -27,19 +27,60 @@ import androidx.appcompat.R as AppCompatR
 import com.google.android.material.R as MaterialR
 
 /**
+ * Single theme of an application.
+ *
+ * Two themes are considered equal when both their [tag] and [styleResID] match,
+ * so a theme can be rebuilt by hand and still be recognized by [MultiThemer].
+ *
+ * @property tag stable, non-localized identifier of the theme.
+ * It is persisted in [android.content.SharedPreferences], so changing a tag
+ * of an already shipped theme resets the saved selection of existing users.
+ * @property styleResID style resource id of the theme.
+ *
  * Created by Mini-Stren on 28.08.2017.
  */
 public class ColorTheme(
-    private val context: Context,
+    context: Context,
     public val tag: String,
     @StyleRes public val styleResID: Int,
 ) {
 
+    /**
+     * Only the [Context.getApplicationContext] is retained, so a theme created
+     * with an Activity context can never leak it.
+     */
+    private val resourceContext: Context = context.applicationContext ?: context
+
     public override fun toString(): String = "ColorTheme { tag='$tag', styleResID='$styleResID' }"
 
+    public override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (javaClass != other?.javaClass) return false
+
+        other as ColorTheme
+
+        if (tag != other.tag) return false
+        if (styleResID != other.styleResID) return false
+
+        return true
+    }
+
+    public override fun hashCode(): Int {
+        var result = styleResID
+        result = 31 * result + tag.hashCode()
+        return result
+    }
+
+    /**
+     * Resolves a theme attribute declared by [styleResID].
+     *
+     * @param attr attribute to resolve
+     * @return resolved color, or [android.graphics.Color.TRANSPARENT]
+     * if the theme does not declare the attribute
+     */
     @ColorInt
     public fun getAttrColor(@AttrRes attr: Int): Int {
-        val typedArray = context.obtainStyledAttributes(styleResID, intArrayOf(attr))
+        val typedArray = resourceContext.obtainStyledAttributes(styleResID, intArrayOf(attr))
         val color = typedArray.getColor(0, 0)
         typedArray.recycle()
         return color
@@ -51,6 +92,10 @@ public class ColorTheme(
     @ColorInt
     public fun getColorPrimaryDark(): Int = getAttrColor(AppCompatR.attr.colorPrimaryDark)
 
+    /**
+     * Requires the theme to be based on a Material Components theme,
+     * otherwise [android.graphics.Color.TRANSPARENT] is returned.
+     */
     @ColorInt
     public fun getColorSecondary(): Int = getAttrColor(MaterialR.attr.colorSecondary)
 }

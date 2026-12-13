@@ -27,43 +27,41 @@ import android.content.SharedPreferences
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.Log
+import androidx.annotation.AnyThread
 import androidx.annotation.DrawableRes
+import androidx.annotation.MainThread
 import androidx.annotation.StyleRes
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
-import com.ministren.multithemer.MultiThemer.build
-import com.ministren.multithemer.MultiThemer.getActiveTheme
-import com.ministren.multithemer.MultiThemer.getThemesList
 import androidx.appcompat.R as AppCompatR
 
 /**
  * Provides easy way to use as many app themes as you would like.
- * Will save last used application theme and restore it in app launch.
+ * Saves the last used application theme and restores it on the next app launch.
  *
  * All you need to do is:
  *
- * 1. Extend activity from [MultiThemeActivity] to let it
- * automatically apply application active theme and restart after theme change.
+ * 1. Initialize [MultiThemer] in your [Application] class using [build],
+ * and call [Builder.initialize] once the themes are configured.
  *
- * 2. Define your themes in application resources, or use up to 20 predefined themes in [THEME].
+ * 2. Extend your activities from [MultiThemeActivity] to let them
+ * automatically apply the active theme and restart after a theme change.
  *
- * 3. Initialize [MultiThemer] in your [Application] class using method [build].
- *    1. [build] will return [Builder],
- *  which you can use to add themes, set icon to use in recent apps list,
- *  set SharedPreferences that will be used to save theme tag after theme change
- *  and set by default one of [THEME] themes.
- *    2. If you will not use any of [Builder.addTheme] methods,
- *  it will automatically fill themes list with all predefined [THEME] themes.
- *  It will use [THEME.INDIGO] as default theme,
- *  or you can change it with [Builder.setDefault].
- *    3. While adding your own themes using one of [Builder.addTheme] methods,
- *  don't forget to set `isDefault = true` for at least one of them,
- *  otherwise the first theme in the list will be used by default one.
- *    4. [Builder.setSharedPreferences] is optional.
- *  [PreferenceManager.getDefaultSharedPreferences] will be used by default.
+ * 3. Define your themes in application resources, or use the 20 themes predefined in [THEME].
+ *
+ * Notes on [Builder]:
+ *
+ * 1. If you do not call any of the [Builder.addTheme] methods, the themes list is filled with
+ * all predefined [THEME] themes and [THEME.INDIGO] is used as the default theme.
+ * You can override that with [Builder.setDefault].
+ * 2. If you add your own themes, pass `isDefault = true` to at least one of [Builder.addTheme]
+ * calls; otherwise the first theme in the list becomes the default one.
+ * 3. [Builder.setSharedPreferences] is optional,
+ * [PreferenceManager.getDefaultSharedPreferences] is used by default.
  *
  * You can use [MultiThemerListFragment] to present all application themes
- * and give users easy way to switch between themes,
+ * and give users an easy way to switch between them,
  * or use [getThemesList] and [getActiveTheme] to write your own theme chooser.
  *
  * Look at [GitHub repository](https://github.com/Mini-Stren/MultiThemer) for more info, screenshots and demo app.
@@ -87,192 +85,243 @@ public object MultiThemer {
 
     @DrawableRes
     private var appIconResId: Int? = null
-    private var initialized = false
+    private var initialized: Boolean = false
 
     /**
-     * Creates a builder instance for this class to initialize library.
+     * Whether info and debug logs are written to logcat.
+     * The published artifact is a release build, so this is `false` by default
+     * and can be enabled from the host application with [setLoggingEnabled].
+     * Warnings and errors are always logged.
+     */
+    internal var loggingEnabled: Boolean = BuildConfig.DEBUG
+
+    /**
+     * Turns info and debug logging of the library on or off.
+     * Useful to diagnose theme restoration problems in a release build.
+     *
+     * @param enabled `true` to write info and debug logs
+     */
+    public fun setLoggingEnabled(enabled: Boolean) {
+        loggingEnabled = enabled
+    }
+
+    /**
+     * Creates a [Builder] to initialize the library with.
      *
      * @param application [Application] to attach to
-     * @return [Builder] to initialize the library with
+     * @return [Builder] to configure the library with
      */
+    @MainThread
     public fun build(application: Application): Builder = Builder(application)
 
     /**
-     * Sets active theme to specified activity.
+     * Applies the active theme to the specified activity and, if an app icon was set
+     * with [Builder.useAppIcon], updates its task description.
      *
-     * [MultiThemeActivity] calls this method in [MultiThemeActivity.onCreate]
+     * [MultiThemeActivity] calls this method in its `onCreate`.
      *
-     * @param activity [Activity] to set theme
+     * @param activity [Activity] to apply the theme to
      */
+    @MainThread
     public fun applyThemeTo(activity: Activity) {
         val startTime = System.currentTimeMillis()
         checkInit()
 
-        val activeTheme = getActiveTheme()
-        activity.setTheme(activeTheme!!.styleResID)
+        // The persisted tag is the single source of truth: another component or process
+        // may have changed it since this process last looked.
+        val activeTheme = getTheme(getSavedThemeTag()) ?: getActiveTheme() ?: return
+        activeThemeTag = activeTheme.tag
 
-        if (appIconResId != null) {
+        activity.setTheme(activeTheme.styleResID)
+
+        val iconResId = appIconResId
+        if (iconResId != null) {
             val primaryColor = activeTheme.getAttrColor(AppCompatR.attr.colorPrimary)
             val taskDescription = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 ActivityManager.TaskDescription.Builder().apply {
-                    appIconResId?.let(::setIcon)
+                    setIcon(iconResId)
                     setPrimaryColor(primaryColor)
                 }.build()
             } else {
-                val appIcon = appIconResId?.let {
-                    BitmapFactory.decodeResource(activity.resources, it)
-                }
+                val appIcon = BitmapFactory.decodeResource(activity.resources, iconResId)
                 @Suppress("DEPRECATION")
                 ActivityManager.TaskDescription(null, appIcon, primaryColor)
             }
             activity.setTaskDescription(taskDescription)
         }
 
-        if (BuildConfig.DEBUG) {
+        if (loggingEnabled) {
             val time = System.currentTimeMillis() - startTime
             Log.d(LOG_TAG, "theme applied in $time milliseconds to activity $activity")
         }
     }
 
+    /**
+     * Returns a snapshot of the themes list taken when the library was initialized.
+     */
+    @AnyThread
     public fun getThemesList(): List<ColorTheme> {
         checkInit()
         return themesList
     }
 
+    @AnyThread
     public fun getSharedPreferences(): SharedPreferences {
         checkInit()
         return sharedPreferences
     }
 
     /**
-     * Looks for theme with specified tag in themes list.
-     * Returns theme if founded, or null.
+     * Looks for the theme with the specified tag in the themes list.
      *
      * @param tag theme tag to find
-     * @return [ColorTheme] or null
+     * @return [ColorTheme], or null if no theme has this tag
      */
+    @AnyThread
     public fun getTheme(tag: String): ColorTheme? {
         checkInit()
-        return themesList.firstOrNull { it.tag == tag } ?: null.also {
+        val theme = themesList.firstOrNull { it.tag == tag }
+        if (theme == null && loggingEnabled) {
             Log.i(LOG_TAG, "theme with tag '$tag' not found")
         }
+        return theme
     }
 
     /**
-     * Looks for theme with specified style resource id in themes list.
-     * Returns theme if founded, or null.
+     * Looks for the theme with the specified style resource id in the themes list.
      *
      * @param styleResID style resource id to find
-     * @return [ColorTheme] or null
+     * @return [ColorTheme], or null if no theme has this style
      */
+    @AnyThread
     public fun getTheme(@StyleRes styleResID: Int): ColorTheme? {
         checkInit()
-        return themesList.firstOrNull { it.styleResID == styleResID } ?: null.also {
+        val theme = themesList.firstOrNull { it.styleResID == styleResID }
+        if (theme == null && loggingEnabled) {
             Log.i(LOG_TAG, "theme with style resource id '$styleResID' not found")
         }
+        return theme
     }
 
     /**
-     * Looks for theme with active theme tag in themes list.
-     * Returns theme if founded, or null.
+     * Looks for the theme with the active tag in the themes list.
      *
-     * @return [ColorTheme] or null
+     * @return [ColorTheme], or null if the active tag is not in the themes list
      */
+    @AnyThread
     public fun getActiveTheme(): ColorTheme? {
         checkInit()
-        return getTheme(activeThemeTag)
+        return themesList.firstOrNull { it.tag == activeThemeTag }
     }
 
     /**
-     * Returns saved after last theme change theme tag.
+     * Returns the tag saved after the last theme change.
      *
-     * @return saved theme tag
+     * @return saved theme tag, or a placeholder value if no theme was saved yet.
+     * Use [getSavedThemeTagOrNull] to tell both cases apart
      */
+    @AnyThread
     public fun getSavedThemeTag(): String =
-        getSharedPreferences().getString(PREFERENCE_KEY, PREFERENCE_NO_VALUE) ?: PREFERENCE_NO_VALUE
+        getSavedThemeTagOrNull() ?: PREFERENCE_NO_VALUE
 
     /**
-     * Checks for active theme and changes it to specified theme if needed.
+     * Returns the tag saved after the last theme change.
+     *
+     * @return saved theme tag, or null if no theme was saved yet
+     */
+    @AnyThread
+    public fun getSavedThemeTagOrNull(): String? {
+        checkInit()
+        return sharedPreferences.getString(PREFERENCE_KEY, null)
+    }
+
+    /**
+     * Changes the active theme to the specified theme.
      *
      * @param theme [ColorTheme] to set as active
+     * @return `true` if the active theme was changed, `false` if the theme is null,
+     * is not a part of the themes list or is already active
      */
-    public fun changeTheme(theme: ColorTheme?) {
+    @MainThread
+    public fun changeTheme(theme: ColorTheme?): Boolean {
         checkInit()
 
-        if (theme == null || !themesList.contains(theme)) {
+        if (theme == null || theme !in themesList) {
             Log.w(LOG_TAG, "can't change theme to $theme")
-            return
+            return false
         }
 
-        if (theme.tag == getSavedThemeTag()) return
+        if (theme.tag == getSavedThemeTagOrNull()) return false
 
         Log.i(LOG_TAG, "changing theme to $theme")
 
         activeThemeTag = theme.tag
         sharedPreferences.edit { putString(PREFERENCE_KEY, activeThemeTag) }
+        return true
     }
 
     /**
-     * Checks for active theme and changes it to theme with specified tag if needed.
+     * Changes the active theme to the theme with the specified tag.
      *
      * @param tag theme tag
+     * @return `true` if the active theme was changed
      */
-    public fun changeTheme(tag: String) {
-        changeTheme(getTheme(tag))
-    }
+    @MainThread
+    public fun changeTheme(tag: String): Boolean = changeTheme(getTheme(tag))
 
     /**
-     * Checks for active theme and changes it to theme with specified style resource id if needed.
+     * Changes the active theme to the theme with the specified style resource id.
      *
      * @param styleResID theme style resource id
+     * @return `true` if the active theme was changed
      */
-    public fun changeTheme(@StyleRes styleResID: Int) {
-        changeTheme(getTheme(styleResID))
-    }
+    @MainThread
+    public fun changeTheme(@StyleRes styleResID: Int): Boolean = changeTheme(getTheme(styleResID))
 
     /**
-     * Checks for active theme and changes it to specified theme if needed.
+     * Changes the active theme to the specified predefined theme.
      *
      * @param theme [THEME] to set as active
+     * @return `true` if the active theme was changed
      */
-    public fun changeTheme(theme: THEME) {
-        changeTheme(getTheme(theme.tag))
-    }
+    @MainThread
+    public fun changeTheme(theme: THEME): Boolean = changeTheme(getTheme(theme.tag))
 
     private fun checkInit() {
-        if (!initialized) error("MultiThemer is not initialized!")
+        check(initialized) { "MultiThemer is not initialized! Call MultiThemer.build(...).initialize() in your Application.onCreate()" }
     }
 
     /**
-     * Initializes MultiThemer with specified [Builder].
+     * Reads the themes list, the app icon and the saved theme from [builder].
      *
      * @param builder [Builder] instance
      */
+    @MainThread
     private fun install(builder: Builder) {
-        if (builder.themesList.isEmpty()) {
-            error("MultiThemer themes list is empty!")
-        }
+        check(!initialized) { "MultiThemer is already initialized" }
+        check(builder.themesList.isNotEmpty()) { "MultiThemer themes list is empty!" }
 
         sharedPreferences = builder.sharedPreferences
-        themesList = builder.themesList
+        themesList = builder.themesList.toList()
         appIconResId = builder.appIconResId
 
-        val savedThemeTag = sharedPreferences.getString(PREFERENCE_KEY, PREFERENCE_NO_VALUE)
-            ?: PREFERENCE_NO_VALUE
-        val containThemeWithTag = themesList.any { it.tag == savedThemeTag }
-        if (savedThemeTag == PREFERENCE_NO_VALUE || !containThemeWithTag) {
-            Log.i(LOG_TAG, "theme with saved tag not found")
-            Log.i(LOG_TAG, "saving tag '${builder.defaultThemeTag}' as default")
+        val savedThemeTag = sharedPreferences.getString(PREFERENCE_KEY, null)
+        val containThemeWithTag = savedThemeTag != null && themesList.any { it.tag == savedThemeTag }
+        if (containThemeWithTag) {
+            if (loggingEnabled) Log.i(LOG_TAG, "restoring theme with saved tag '$savedThemeTag'")
+            activeThemeTag = savedThemeTag
+        } else {
+            if (loggingEnabled) {
+                Log.i(LOG_TAG, "theme with saved tag not found")
+                Log.i(LOG_TAG, "saving tag '${builder.defaultThemeTag}' as default")
+            }
             activeThemeTag = builder.defaultThemeTag
             sharedPreferences.edit { putString(PREFERENCE_KEY, builder.defaultThemeTag) }
-        } else {
-            Log.i(LOG_TAG, "restoring theme with saved tag '$savedThemeTag'")
-            activeThemeTag = savedThemeTag
         }
 
         initialized = true
 
-        if (BuildConfig.DEBUG) {
+        if (loggingEnabled) {
             val time = System.currentTimeMillis() - builder.initStartTime
             Log.d(
                 LOG_TAG,
@@ -282,7 +331,17 @@ public object MultiThemer {
     }
 
     /**
-     * Enumeration of predefined by library themes
+     * Clears the initialization state so that the library can be initialized again.
+     * Intended for tests only.
+     */
+    @VisibleForTesting
+    internal fun reset() {
+        initialized = false
+        appIconResId = null
+    }
+
+    /**
+     * Enumeration of the themes predefined by the library
      */
     public enum class THEME(
         public val tag: String,
@@ -328,10 +387,10 @@ public object MultiThemer {
         internal var sharedPreferences = PreferenceManager.getDefaultSharedPreferences(application)
 
         /**
-         * Adds [ColorTheme] to themes list and sets it as default by [isDefault] flag.
+         * Adds the specified theme to the themes list.
          *
          * @param theme [ColorTheme] to add
-         * @param isDefault flag to use theme as default
+         * @param isDefault makes the added theme the default one
          * @return this [Builder]
          */
         @JvmOverloads
@@ -345,17 +404,17 @@ public object MultiThemer {
             }
             themesList.add(theme)
 
-            if (BuildConfig.DEBUG) {
+            if (loggingEnabled) {
                 Log.d(LOG_TAG, "theme $theme added to list")
             }
             return this
         }
 
         /**
-         * Adds [THEME] to themes list and sets it as default by [isDefault] flag.
+         * Adds the specified predefined theme to the themes list.
          *
          * @param theme [THEME] to add
-         * @param isDefault flag to use theme as default
+         * @param isDefault makes the added theme the default one
          * @return this [Builder]
          */
         @JvmOverloads
@@ -365,12 +424,12 @@ public object MultiThemer {
         ): Builder = addTheme(theme.toColorTheme(application), isDefault)
 
         /**
-         * Adds [ColorTheme] to themes list with specified tag and style resource id
-         * and sets it as default by [isDefault] flag.
+         * Creates a [ColorTheme] with the specified tag and style resource id
+         * and adds it to the themes list.
          *
          * @param tag theme tag
          * @param styleResID theme style resource id
-         * @param isDefault flag to use theme as default
+         * @param isDefault makes the added theme the default one
          * @return this [Builder]
          */
         @JvmOverloads
@@ -381,7 +440,9 @@ public object MultiThemer {
         ): Builder = addTheme(ColorTheme(application, tag, styleResID), isDefault)
 
         /**
-         * Sets specified [THEME] to use as default theme.
+         * Sets the specified theme as the default one.
+         * If no theme with this tag is added to the themes list,
+         * [initialize] falls back to the first added theme.
          *
          * @param theme [THEME]
          * @return this [Builder]
@@ -392,7 +453,7 @@ public object MultiThemer {
         }
 
         /**
-         * Sets specified drawable resource id to use as app icon in recent apps list.
+         * Sets the drawable used as the app icon in the recent apps list.
          *
          * @param iconResId drawable resource id to use as app icon
          * @return this [Builder]
@@ -403,7 +464,7 @@ public object MultiThemer {
         }
 
         /**
-         * Sets specified [SharedPreferences] that will be used to save theme tag after theme change.
+         * Sets the [SharedPreferences] used to persist the active theme tag.
          *
          * @param prefs [SharedPreferences] instance
          * @return this [Builder]
@@ -414,30 +475,38 @@ public object MultiThemer {
         }
 
         /**
-         * Method to initialize [MultiThemer] instance.
-         * Will set [THEME.INDIGO] as default theme if saved tag won't found.
+         * Initializes [MultiThemer].
+         *
+         * Adds all predefined [THEME] themes if none was added,
+         * falls back to the first added theme if the default theme is not in the list,
+         * and restores the saved theme or stores the default tag when no theme was saved yet.
          */
+        @MainThread
         public fun initialize() {
             if (themesList.isEmpty()) {
-                Log.i(LOG_TAG, "no themes was added, initializing with default themes list")
+                if (loggingEnabled) {
+                    Log.i(LOG_TAG, "no themes was added, initializing with default themes list")
+                }
                 THEME.entries.forEach(::addTheme)
             }
             if (themesList.none { it.tag == defaultThemeTag }) {
-                Log.i(
-                    LOG_TAG,
-                    "theme with default tag not found in themes list, setting first theme as default"
-                )
+                if (loggingEnabled) {
+                    Log.i(
+                        LOG_TAG,
+                        "theme with default tag not found in themes list, setting first theme as default",
+                    )
+                }
                 defaultThemeTag = themesList.first().tag
             }
             install(this)
         }
 
         private fun checkForDuplicates(theme: ColorTheme) {
-            if (themesList.any { it.tag == theme.tag }) {
-                error("Theme with tag '${theme.tag}' already in the list.")
+            require(themesList.none { it.tag == theme.tag }) {
+                "Theme with tag '${theme.tag}' already in the list."
             }
-            if (themesList.any { it.styleResID == theme.styleResID }) {
-                error("Theme with style resource id '${theme.styleResID}' already in the list.")
+            require(themesList.none { it.styleResID == theme.styleResID }) {
+                "Theme with style resource id '${theme.styleResID}' already in the list."
             }
         }
     }
