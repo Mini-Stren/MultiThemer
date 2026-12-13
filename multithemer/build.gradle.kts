@@ -27,20 +27,6 @@ android {
         viewBinding = true
     }
 
-    buildTypes {
-        release {
-            // The optimization {} DSL only covers application build types, so the library
-            // build keeps using the legacy switch. Build-time keep rules stay in
-            // proguard-rules.pro: in a library module the keepRules source set is
-            // packaged as consumer rules, which must not carry build-only keeps.
-            isMinifyEnabled = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
-        }
-    }
-
     publishing {
         singleVariant("release") {
             withSourcesJar()
